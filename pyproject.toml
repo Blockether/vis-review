@@ -1,14 +1,17 @@
 [project]
 name = "vis-review"
-version = "0.1.2"
+version = "0.2.0"
 description = "Review what a session changed: a journal of every block, diffs, checks, an AI review and undo."
-keywords = ["review", "diff", "undo", "development"]
+keywords = ["review", "development"]
 requires-python = ">=3.12"
 dependencies = [
   "pydantic>=2",
-  "vis-agent>=0.8.0",
-  "vis-lang-interface @ git+https://github.com/Blockether/vis-lang-interface@v5.2.0",
+  "vis-agent>=0.9.2",
+  "vis-lang-interface @ git+https://github.com/Blockether/vis-lang-interface@ed4a333bfcd89c00cf66e7959b2884dd12961693",
 ]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.14"]
 
 [tool.vis]
 category = "tools"
@@ -19,3 +22,7 @@ select = ["E4", "E7", "E9", "F", "I"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
+
+[tool.uv.sources]
+# The SDK revision that vis-lang-interface 5.3.1 pins. Use the released vis-agent after the next runtime release.
+vis-agent = { git = "https://github.com/Blockether/vis-python-runtime", rev = "25dbaee861e30f02c549b06cbe002e23fdcd00bb", subdirectory = "sdk" }

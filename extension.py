@@ -23,10 +23,8 @@ from vis_review.recorder import (
     block_wrote,
 )
 
-ext = vis.Extension(
-    "vis-review",
-    description="Review what a session changed: a journal of every block, diffs, checks, an AI review and undo.",
-)
+# vis-extension.json declares the hook, the app and its reload action.
+ext = vis.Extension()
 
 
 RECORDER = Recorder()
@@ -62,7 +60,7 @@ def _journal_key(session_id):
     return _KEYS[session_id]
 
 
-@ext.hook(when="after", op="py3", is_async=True)
+@ext.hook(id="after_step")
 def after_step(call):
     """Record the changes since the last scan without delaying the block."""
     session_id = call.get("session_id") or _session_id()
@@ -126,6 +124,7 @@ def _opener(declaration, on_event):
     return extension_opener(declaration, on_event, on_reload=reopen)
 
 
+@ext.app_action("reopen")
 def reopen(app):
     """The `on_reload` hook: connect the review app of a session again."""
     session_id = str(app.get("session_id") or "")
@@ -137,14 +136,7 @@ def reopen(app):
         _app(session_id, journal).open()
 
 
-@ext.app(
-    placement="session",
-    key="review",
-    title="Review",
-    icon="review",
-    surfaces={"inline": False, "session": "sidebar"},
-    roles=("leader",),
-)
+@ext.app(key="review")
 def open_review(app):
     """The `open` function of the session app: open the review app of a leader session.
 

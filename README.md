@@ -4,11 +4,13 @@ Inspect the files a Vis session changed, run checks, and undo changes from its R
 
 ## Install
 
-Use Vis 0.8.0 or later and Python 3.12 or later. Review the source, then run this command from the Vis checkout. Reload Vis.
+Use the Rust Vis with Python runtime 0.5.71 or later. Review the source, then install a release. Reload Vis.
 
 ```bash
-vis-agent extension install ./packages/vis-review --global --trust
+vis-agent extension install Blockether/vis-review --global --trust
 ```
+
+To install a checkout, give its path: `vis-agent extension install ~/vis-review --global --trust`.
 
 ## Review a session
 
@@ -22,7 +24,7 @@ Review is a session app. Use its controls rather than tool calls in `py3`. See t
 
 ## From your code
 
-Use the SDK program when you need Review to watch a folder outside a Vis session. Install `packages/vis-review` in your Python environment and start the gateway. Use the URL from `vis-agent gateway status`:
+Use the SDK program when you need Review to watch a folder outside a Vis session. Install this repository in your Python environment and start the gateway. Use the URL from `vis-agent gateway status`:
 
 ```bash
 python -m vis_review --global --root . --url http://127.0.0.1:7890
@@ -45,6 +47,8 @@ The Python example records changes for 10 seconds. The program records changes b
 ## Tests
 
 ```bash
-cd packages/vis-review
-python -m pytest tests -q
+uv sync
+uv run pytest -q
 ```
+
+Set `VIS_EXTENSION_SCHEMA_DIR` to `contract/schema` of a Vis checkout to also check `vis-extension.json`.

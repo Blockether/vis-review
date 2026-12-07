@@ -1,0 +1,71 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: ruff + pytest
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          # The Vis revision whose contract/schema validates vis-extension.json.
+          repository: Blockether/vis
+          ref: 917a57fb1fbb63a1ef71ba26d7362c4a72414519
+          path: .vis-engine
+          sparse-checkout: contract/schema
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: git config --global user.name ci && git config --global user.email ci@example.invalid
+      - run: uv sync
+      - run: uv run ruff format --check --exclude .vis-engine .
+      - run: uv run ruff check --exclude .vis-engine .
+      - run: uv run pytest -q
+        env:
+          VIS_EXTENSION_SCHEMA_DIR: ${{ github.workspace }}/.vis-engine/contract/schema
+
+  release:
+    name: Publish the GitHub release
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check that the tag matches the declared versions
+        run: |
+          set -euo pipefail
+          package=$(python3 -c "import tomllib,pathlib;print(tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version'])")
+          registered=$(python3 -c "import json,pathlib;print(json.loads(pathlib.Path('vis-extension.json').read_text())['version'])")
+          for found in "$package" "$registered"; do
+            if [ "v$found" != "$GITHUB_REF_NAME" ]; then
+              echo "Tag $GITHUB_REF_NAME disagrees with pyproject version $package and vis-extension.json version $registered." >&2
+              exit 1
+            fi
+          done
+      - uses: softprops/action-gh-release@v3
+        with:
+          generate_release_notes: true
+
+      # Start the publication in the Vis Extension Center at once. The schedule in Blockether/vis
+      # also publishes this release, but GitHub starts scheduled runs some hours late.
+      - name: Publish the release in the Vis Extension Center
+        env:
+          GH_TOKEN: ${{ secrets.VIS_EXTENSION_PUBLISH_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::Set the VIS_EXTENSION_PUBLISH_TOKEN secret. Without it, the schedule in Blockether/vis publishes this release some hours later."
+            exit 0
+          fi
+          gh workflow run extension-publish.yml --repo Blockether/vis \
+            -f repository_url="https://github.com/$GITHUB_REPOSITORY" \
+            -f subdirectory="" \
+            -f release_tag="$GITHUB_REF_NAME" \
+            -f revision="$GITHUB_SHA"

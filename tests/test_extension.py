@@ -1,22 +1,57 @@
 """The extension door: which sessions record a journal and open the app."""
 
 import importlib.util
+import json
 import os
 import time
 from pathlib import Path
 
 import pytest
 from blockether import vis
+from blockether.vis import _extension_bindings
+from jsonschema import Draft202012Validator
+from referencing import Registry, Resource
+from referencing.jsonschema import DRAFT202012
 from vis_lang_interface.tree import walked
 
 from vis_review.recorder import Recorder
 
-_SPEC = importlib.util.spec_from_file_location(
-    "vis_review_door", Path(__file__).resolve().parents[1] / "extension.py"
-)
-# The module makes one extension declaration.
+ROOT = Path(__file__).resolve().parents[1]
+CONTRACT = json.loads((ROOT / "vis-extension.json").read_text())
+_SPEC = importlib.util.spec_from_file_location("vis_review_door", ROOT / "extension.py")
+# The module binds the package declaration, as in the gateway.
 DOOR = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(DOOR)
+BINDING = _extension_bindings.PackageBindings(CONTRACT)
+_TOKEN = _extension_bindings.current.set(BINDING)
+try:
+    _SPEC.loader.exec_module(DOOR)
+finally:
+    _extension_bindings.current.reset(_TOKEN)
+
+
+def test_entry_binds_each_declared_callback():
+    assert DOOR.ext.to_declaration() == CONTRACT
+    assert sorted(BINDING.targets[cid] for cid in BINDING.callbacks) == [
+        "app_actions/reopen",
+        "apps/review",
+        "hooks/after_step",
+    ]
+
+
+def test_contract_matches_extension_schema():
+    schema_dir = os.environ.get("VIS_EXTENSION_SCHEMA_DIR")
+    if not schema_dir:
+        pytest.skip("set VIS_EXTENSION_SCHEMA_DIR to the Vis contract schema directory")
+    documents = [
+        json.loads(path.read_text()) for path in Path(schema_dir).glob("*.json")
+    ]
+    schemas = {
+        doc["$id"]: Resource.from_contents(doc, default_specification=DRAFT202012)
+        for doc in documents
+    }
+    registry = Registry().with_resources(schemas.items())
+    schema = schemas["https://vis.blockether.com/schema/extension.json"].contents
+    Draft202012Validator(schema, registry=registry).validate(CONTRACT)
 
 
 class Session:

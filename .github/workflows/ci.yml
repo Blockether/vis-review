@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ruff + pytest
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          # The Vis revision whose contract/schema validates vis-extension.json.
+          repository: Blockether/vis
+          ref: 917a57fb1fbb63a1ef71ba26d7362c4a72414519
+          path: .vis-engine
+          sparse-checkout: contract/schema
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: git config --global user.name ci && git config --global user.email ci@example.invalid
+      - run: uv sync
+      - run: uv run ruff format --check --exclude .vis-engine .
+      - run: uv run ruff check --exclude .vis-engine .
+      - run: uv run pytest -q
+        env:
+          VIS_EXTENSION_SCHEMA_DIR: ${{ github.workspace }}/.vis-engine/contract/schema

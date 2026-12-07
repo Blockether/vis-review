@@ -1,6 +1,6 @@
 """An AI review of a change: one model session reads the patch and answers findings.
 
-`ask(request, response_model)` runs the model. Each door gives it: an extension
+`ask(request, model)` runs the model and returns a `model` (see `vis_review.answers`). Each door gives it: an extension
 uses `Session.run` of a child session, an SDK program `Session.run` of a session it creates. The reviewer
 reads files under the root when the patch is not enough, and it changes nothing.
 """
@@ -8,10 +8,10 @@ reads files under the root when the patch is not enough, and it changes nothing.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
-from typing import Literal
+from dataclasses import dataclass, field
+from typing import Any
 
-from pydantic import BaseModel, Field
-
+from vis_review import answers
 from vis_review.checks import Finding
 from vis_review.journal import FileDiff
 
@@ -19,34 +19,111 @@ from vis_review.journal import FileDiff
 MOST_PROMPT_CHARS = 120_000
 
 
-class AiFinding(BaseModel):
+LEVELS = ("error", "warning", "info")
+
+
+@dataclass(frozen=True)
+class AiFinding:
     """One problem the reviewer found."""
 
-    path: str = Field(description="File path exactly as the patch names it after b/.")
-    line: int = Field(
-        ge=0, description="1-based line in the new file; 0 for the whole file."
-    )
-    level: Literal["error", "warning", "info"] = Field(
-        description="error: a bug or a broken contract; warning: a risk; info: a suggestion."
-    )
-    message: str = Field(
-        description="The problem and the fix, in one or two sentences."
-    )
+    path: str
+    line: int
+    level: str
+    message: str
+
+    @classmethod
+    def json_schema(cls) -> dict[str, Any]:
+        return {
+            "type": "object",
+            "description": "One problem the reviewer found.",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "File path exactly as the patch names it after b/.",
+                },
+                "line": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "1-based line in the new file; 0 for the whole file.",
+                },
+                "level": {
+                    "enum": list(LEVELS),
+                    "description": "error: a bug or a broken contract; warning: a risk; info: a suggestion.",
+                },
+                "message": {
+                    "type": "string",
+                    "description": "The problem and the fix, in one or two sentences.",
+                },
+            },
+            "required": ["path", "line", "level", "message"],
+            "additionalProperties": False,
+        }
+
+    @classmethod
+    def from_json(cls, data: Any, where: str = "$") -> AiFinding:
+        line = answers.field(data, "line", int, where)
+        if line < 0:
+            raise ValueError(f"{where}.line must not be negative")
+        level = answers.field(data, "level", str, where)
+        if level not in LEVELS:
+            raise ValueError(f"{where}.level must be one of {', '.join(LEVELS)}")
+        return cls(
+            answers.field(data, "path", str, where),
+            line,
+            level,
+            answers.field(data, "message", str, where),
+        )
 
 
-class AiReview(BaseModel):
+@dataclass(frozen=True)
+class AiReview:
     """The review of one change."""
 
-    summary: str = Field(
-        description="What the change does and whether it is safe, in at most 3 sentences."
-    )
-    findings: list[AiFinding] = Field(
-        description="Each new problem; empty when there is none."
-    )
-    still_open: list[int] = Field(
-        default_factory=list,
-        description="The number of each earlier finding that the code still has.",
-    )
+    summary: str
+    findings: list[AiFinding]
+    still_open: list[int] = field(default_factory=list)
+
+    @classmethod
+    def json_schema(cls) -> dict[str, Any]:
+        return {
+            "type": "object",
+            "description": "The review of one change.",
+            "properties": {
+                "summary": {
+                    "type": "string",
+                    "description": "What the change does and whether it is safe, in at most 3 sentences.",
+                },
+                "findings": {
+                    "type": "array",
+                    "items": AiFinding.json_schema(),
+                    "description": "Each new problem; empty when there is none.",
+                },
+                "still_open": {
+                    "type": "array",
+                    "items": {"type": "integer"},
+                    "description": "The number of each earlier finding that the code still has.",
+                },
+            },
+            "required": ["summary", "findings"],
+            "additionalProperties": False,
+        }
+
+    @classmethod
+    def from_json(cls, data: Any) -> AiReview:
+        findings = answers.field(data, "findings", list)
+        still_open = data.get("still_open", []) if isinstance(data, dict) else []
+        if not isinstance(still_open, list) or not all(
+            isinstance(n, int) and not isinstance(n, bool) for n in still_open
+        ):
+            raise ValueError("$.still_open must be an array of integers")
+        return cls(
+            answers.field(data, "summary", str),
+            [
+                AiFinding.from_json(item, f"$.findings[{n}]")
+                for n, item in enumerate(findings)
+            ],
+            still_open,
+        )
 
 
 def prompt_of(
@@ -111,7 +188,7 @@ def prompt_of(
 def review(
     root: str,
     diffs: Sequence[FileDiff],
-    ask: Callable[[str, type[BaseModel]], BaseModel],
+    ask: Callable[[str, type[AiReview]], AiReview],
     findings: Iterable[Finding] = (),
     earlier: Sequence[Finding] = (),
 ) -> tuple[str, list[Finding]]:
@@ -121,7 +198,7 @@ def review(
         return "Nothing changed.", []
     answer = ask(prompt_of(root, diffs, findings, earlier=earlier), AiReview)
     if not isinstance(answer, AiReview):
-        answer = AiReview.model_validate(answer)
+        answer = AiReview.from_json(answer)
     paths = {diff.path for diff in diffs}
     numbers = dict.fromkeys(n for n in answer.still_open if 1 <= n <= len(earlier))
     found = [earlier[n - 1] for n in numbers]

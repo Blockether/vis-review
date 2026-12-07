@@ -26,9 +26,8 @@ from typing import Any
 
 from blockether import vis
 from blockether.vis import contracts
-from pydantic import BaseModel
 
-from vis_review import ai, checks, git
+from vis_review import ai, answers, checks, git
 from vis_review.journal import FileDiff, Journal, base_ref
 
 LOG = logging.getLogger("vis_review")
@@ -129,10 +128,24 @@ _GIT_ACTIONS = {
 }
 
 
-class CommitMessage(BaseModel):
+@dataclasses.dataclass(frozen=True)
+class CommitMessage:
     """A proposed commit message that a person can edit before use."""
 
     message: str
+
+    @classmethod
+    def json_schema(cls) -> dict[str, Any]:
+        return {
+            "type": "object",
+            "properties": {"message": {"type": "string"}},
+            "required": ["message"],
+            "additionalProperties": False,
+        }
+
+    @classmethod
+    def from_json(cls, data: Any) -> CommitMessage:
+        return cls(answers.field(data, "message", str))
 
 
 # Buttons that call a tool or a model: they run outside the lock.

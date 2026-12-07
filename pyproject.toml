@@ -5,7 +5,6 @@ description = "Review what a session changed: a journal of every block, diffs, c
 keywords = ["review", "development"]
 requires-python = ">=3.12"
 dependencies = [
-  "pydantic>=2",
   "vis-agent>=0.9.2",
   "vis-lang-interface @ git+https://github.com/Blockether/vis-lang-interface@ed4a333bfcd89c00cf66e7959b2884dd12961693",
 ]

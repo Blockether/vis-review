@@ -21,6 +21,7 @@ from typing import Any
 
 from blockether.vis import Client, Session, View
 
+from vis_review import answers
 from vis_review.app import ReviewApp
 from vis_review.recorder import Recorder
 
@@ -89,7 +90,7 @@ def serve(client, root, *, session_id=None, every=2.0, seconds=None, ready=None)
     journal = recorder.journal(key, root)
 
     def ask(request, model):
-        return Session.create(root=root).run(request, response_model=model)
+        return answers.ask(Session.create(root=root).run, request, model)
 
     if session_id is None:
         opener = global_opener()

@@ -76,7 +76,7 @@ def test_review_of_no_change_asks_no_model():
 
 
 def test_the_answer_schema_has_no_external_reference():
-    pending = [AiReview.model_json_schema(mode="validation")]
+    pending = [AiReview.json_schema()]
     while pending:
         value = pending.pop()
         if isinstance(value, dict):

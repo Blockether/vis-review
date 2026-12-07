@@ -2873,7 +2873,6 @@ name = "vis-review"
 version = "0.2.0"
 source = { virtual = "." }
 dependencies = [
-    { name = "pydantic" },
     { name = "vis-agent" },
     { name = "vis-lang-interface" },
 ]
@@ -2886,7 +2885,6 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "pydantic", specifier = ">=2" },
     { name = "vis-agent", git = "https://github.com/Blockether/vis-python-runtime?subdirectory=sdk&rev=25dbaee861e30f02c549b06cbe002e23fdcd00bb" },
     { name = "vis-lang-interface", git = "https://github.com/Blockether/vis-lang-interface?rev=ed4a333bfcd89c00cf66e7959b2884dd12961693" },
 ]

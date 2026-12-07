@@ -15,6 +15,7 @@ import threading
 
 from blockether import vis
 
+from vis_review import answers
 from vis_review.app import ReviewApp, extension_opener
 from vis_review.journal import member_key
 from vis_review.recorder import (
@@ -94,7 +95,8 @@ def _call(tool, verb, **arguments):
 
 
 def _ask(request, model):
-    return vis.Session.create(is_child=True).run(request, response_model=model)
+    """Ask a child session. The runtime has no Pydantic: `answers` reads the JSON."""
+    return answers.ask(vis.Session.create(is_child=True).run, request, model)
 
 
 def _key(journal):

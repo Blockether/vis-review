@@ -60,6 +60,11 @@ def _journal_key(session_id):
     return _KEYS[session_id]
 
 
+def _session_root():
+    root = getattr(vis.context, "session_root", None) or vis.context.workspace_root
+    return root()
+
+
 @ext.hook(id="after_step")
 def after_step(call):
     """Record the changes since the last scan without delaying the block."""
@@ -67,7 +72,7 @@ def after_step(call):
     key = _journal_key(session_id) if session_id else None
     if not key:
         return
-    root = vis.context.workspace_root()
+    root = _session_root()
     args = call.get("args")
     RECORDER.record(
         key,
@@ -133,6 +138,6 @@ def open_review(app):
     if session_id and _journal_key(session_id) == session_id:
         # One app for each session. The root is a parameter of the app: a
         # reload gives the root that the app showed.
-        root = app.get("workspace_root") or vis.context.workspace_root()
+        root = app.get("session_root") or app.get("workspace_root") or _session_root()
         journal = RECORDER.journal(session_id, root)
         _app(session_id, journal).open()

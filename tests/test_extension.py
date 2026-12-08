@@ -79,7 +79,8 @@ def door(tmp_path, monkeypatch):
     (root / "base.py").write_text("b\n")
     monkeypatch.setattr(module, "RECORDER", Recorder(tmp_path / "base", files=walked))
     monkeypatch.setattr(module, "_KEYS", {})
-    monkeypatch.setattr(vis.context, "workspace_root", lambda: root)
+    monkeypatch.setattr(vis.context, "session_root", lambda: root, raising=False)
+    monkeypatch.delattr(vis.context, "workspace_root", raising=False)
     opened = []
 
     class App:
@@ -189,7 +190,7 @@ def test_the_app_opens_the_journal_of_its_root_parameter(door, monkeypatch, tmp_
     monkeypatch.setattr(vis.Session, "current", lambda: Session("L", LEADER))
     other = tmp_path / "other"
     other.mkdir()
-    door.open_review({"session_id": "L", "key": "review", "workspace_root": str(other)})
+    door.open_review({"session_id": "L", "key": "review", "session_root": str(other)})
     assert door.opened == ["L"]
     assert door.RECORDER.journal("L", other).entries
 

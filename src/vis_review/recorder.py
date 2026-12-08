@@ -9,7 +9,6 @@ each root of a session has its own journal.
 from __future__ import annotations
 
 import os
-import re
 import threading
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
@@ -17,6 +16,7 @@ from typing import Any
 from vis_lang_interface.tree import listing
 
 from vis_review.journal import Entry, Journal
+from vis_review.writes import targets
 
 # Characters of code that a block checkpoint keeps as its label.
 MOST_LABEL = 80
@@ -52,19 +52,9 @@ def patch_label(args, root: str) -> str:
     return "Patch" if path is None else "Patch " + path
 
 
-def block_wrote(args) -> Callable[[str], bool]:
-    """True for a path whose file name is in the code of the block.
-
-    Code does not declare the files that it writes. A name in the code is the only
-    sign, so a file that the block made through another program has none.
-    """
-    code = _block_code(args)
-
-    def wrote(rel: str) -> bool:
-        name = re.escape(os.path.basename(rel))
-        return bool(name and re.search(rf"(?<![\w.-]){name}(?![\w-])", code))
-
-    return wrote
+def block_wrote(args, root) -> Callable[[str], bool]:
+    """The explicit write targets of a block in this root."""
+    return targets(_block_code(args), root).__contains__
 
 
 def patch_wrote(args, root: str) -> Callable[[str], bool]:
@@ -119,6 +109,7 @@ class Recorder:
             kind,
             label,
             wrote,
+            only_targets=wrote is not None,
             started_at=started_at,
             ended_at=ended_at,
             turn=turn,

@@ -995,3 +995,25 @@ def test_own_file_list_at_ref_leaves_out_merged_changes(tmp_path, monkeypatch):
     monkeypatch.setattr(j.store, "get", no_read)
     assert j.own_files("HEAD") == expected
     assert j.own_files("no-such-ref") is None
+
+
+def test_verified_read_only_legacy_call_loads_as_outside_and_claims_no_peer_file(
+    tmp_path,
+):
+    j = journal(tmp_path)
+    write(j, "a.py", "a")
+    j.checkpoint()
+    write(j, "a.py", "b")
+    bad = j.checkpoint("block", "legacy truncated label", call="old")
+    write(j, "keep.py", "mine")
+    good = j.checkpoint("block", "a real write", call="good")
+    old_bytes = j.path.read_bytes()
+    j.path.with_suffix(".outside-calls.json").write_text('["old"]')
+    loaded = journal(tmp_path)
+    assert [(e.seq, e.kind) for e in loaded.snapshots()] == [
+        (bad.seq, "outside"),
+        (good.seq, "block"),
+    ]
+    assert loaded.own_paths() == ["keep.py"] and loaded.path.read_bytes() == old_bytes
+    peer = Journal(j.root, "peer", tmp_path / "base", files=walked)
+    assert set(peer._peer_claims(0)) == set(good.files.items())

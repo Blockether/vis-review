@@ -118,7 +118,7 @@ def step(door, monkeypatch, session_id, record, rel=None):
     door.after_step(
         {
             "op": "py3",
-            "args": [{"code": f"work({rel!r})"}],
+            "args": [{"code": f"Path({rel!r}).write_text(data)"}],
             "session_id": session_id,
             "started_at": start,
             "ended_at": time.time(),
@@ -220,7 +220,32 @@ def test_auto_open_leaves_a_newer_edit_for_the_next_hook(door, monkeypatch):
     assert door.opened == ["L"]
     assert door.RECORDER.journal("L", door.root).state == {}
     door.after_step(
-        {"session_id": "L", "started_at": 10, "ended_at": 12, "call_id": "next"}
+        {
+            "session_id": "L",
+            "started_at": 10,
+            "ended_at": 12,
+            "call_id": "next",
+            "args": [{"code": "edit('base.py', a, b)"}],
+        }
     )
     [entry] = door.RECORDER.journal("L", door.root).snapshots()
     assert entry.kind == "block" and entry.call == "next"
+
+
+def test_failed_block_does_not_claim_a_write_it_never_reached(door, monkeypatch):
+    monkeypatch.setattr(vis.Session, "current", lambda: Session("L", LEADER))
+    step(door, monkeypatch, "L", LEADER)
+    start = time.time()
+    (door.root / "base.py").write_text("another session's change")
+    door.after_step(
+        {
+            "session_id": "L",
+            "started_at": start,
+            "ended_at": time.time(),
+            "result": {"error": "failed on the first statement"},
+            "args": ["raise ValueError(); Path('base.py').write_text('mine')"],
+        }
+    )
+    journal = door.RECORDER.journal("L", door.root)
+    assert journal.own_paths() == []
+    assert journal.snapshots()[-1].kind == "outside"

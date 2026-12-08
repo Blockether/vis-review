@@ -162,6 +162,23 @@ def _covers(_path) -> bool:
     return True
 
 
+def _outside_calls(journal: Path) -> set[str]:
+    """Legacy calls verified as read-only from their full execution trace."""
+    try:
+        calls = json.loads(journal.with_suffix(".outside-calls.json").read_text())
+    except (OSError, ValueError):
+        return set()
+    return (
+        {c for c in calls if isinstance(c, str)} if isinstance(calls, list) else set()
+    )
+
+
+def _kind(raw, outside):
+    if raw["kind"] == "block" and raw.get("call") in outside:
+        return "outside"
+    return raw["kind"]
+
+
 class Journal:
     """Checkpoints of every file under `root`, written by the owner of `key`.
 
@@ -223,13 +240,14 @@ class Journal:
             lines = self.path.read_text(encoding="utf-8").splitlines()
         except FileNotFoundError:
             return
+        outside = _outside_calls(self.path)
         for line in lines:
             try:
                 raw = json.loads(line)
                 entry = Entry(
                     int(raw["seq"]),
                     float(raw["at"]),
-                    str(raw["kind"]),
+                    str(_kind(raw, outside)),
                     str(raw.get("label", "")),
                     dict(raw.get("files") or {}),
                     turn=raw.get("turn"),
@@ -284,6 +302,7 @@ class Journal:
         label: str = "",
         wrote: Callable[[str], bool] | None = None,
         *,
+        only_targets: bool = False,
         started_at: float | None = None,
         ended_at: float | None = None,
         turn: int | None = None,
@@ -307,6 +326,7 @@ class Journal:
                     kind,
                     label,
                     wrote,
+                    only_targets,
                     since,
                     head,
                     started_at,
@@ -320,7 +340,9 @@ class Journal:
                 self._scanned_at, self._head = since, head
                 raise
 
-    def _checkpoint(self, kind, label, wrote, since, head, start, end, metadata):
+    def _checkpoint(
+        self, kind, label, wrote, only_targets, since, head, start, end, metadata
+    ):
         # A scan can have a time window only for a tool call.
         timed = kind in STEP_KINDS and start is not None
         delta, stamps, deferred = self._scan(end if timed else None)
@@ -410,7 +432,7 @@ class Journal:
             if not delta:
                 return team
         if kind in STEP_KINDS:
-            theirs = self._of_others(delta, start, head, wrote) | (
+            theirs = self._of_others(delta, start, head, wrote, only_targets) | (
                 between & delta.keys()
             )
             if theirs:
@@ -482,19 +504,23 @@ class Journal:
         since: float | None,
         head: str | None,
         wrote: Callable[[str], bool] | None = None,
+        only_targets: bool = False,
     ) -> set[str]:
         """The paths of `delta` that the step did not write itself.
 
         Git brought a file when HEAD moved to a commit that has the file as it is
         now, and no commit made during the step changed it. Another session wrote
         a file when its journal recorded the same content as its own change
-        during the step. Two steps that run together both see such a file, and
-        the journals do not name its writer. So a session keeps a file that it
-        changed before, and a file that the step shows it wrote (`wrote`).
+        during the step. When the caller supplies write targets, keep only
+        those files. Independent processes can write others in the same window.
         """
         if since is None:
             since = self.entries[-1].at
         theirs = self._brought_by_git(delta, since, head)
+        if only_targets and wrote is not None:
+            # A change in the step's time window can come from any process.
+            # Keep unattributed snapshots available through All changes.
+            return theirs | {rel for rel in delta if not wrote(rel)}
         claimed = self._peer_claims(since)
         contested = {rel for rel in delta if (rel, delta[rel]) in claimed} - theirs
         if contested:
@@ -600,11 +626,12 @@ class Journal:
             return []
         changes = []
         start = None
+        outside = _outside_calls(path)
         for line in lines:
             try:
                 raw = json.loads(line)
                 at = float(raw["at"])
-                if raw["kind"] in OWN_KINDS:
+                if _kind(raw, outside) in OWN_KINDS:
                     begin = float(raw.get("from", at if start is None else start))
                     changes.extend(
                         (begin, at, rel, sha)
@@ -660,12 +687,13 @@ class Journal:
                 lines = path.read_text(encoding="utf-8").splitlines()
             except OSError:
                 continue
+            outside = _outside_calls(path)
             for line in reversed(lines):
                 try:
                     raw = json.loads(line)
                     if float(raw["at"]) < since:
                         break
-                    if raw["kind"] in OWN_KINDS:
+                    if _kind(raw, outside) in OWN_KINDS:
                         claims.update(dict(raw.get("files") or {}).items())
                 except (ValueError, KeyError, TypeError):
                     continue

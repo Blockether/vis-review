@@ -16,7 +16,7 @@ To install a checkout, give its path: `vis-agent extension install ~/vis-review 
 
 Open **Review** in a leader session. The app records the starting state of the workspace and updates the journal after `py3` blocks and patches. Open the leader's app to see changes from its subagents.
 
-1. Select **This session** to review changes from the session or **All changes** to include edits from other sessions and programs.
+1. Select **This session** to review changes to files explicitly written by a session block or its subagents. **All changes** also shows edits from other processes and files produced by scripts whose output paths Review cannot identify.
 2. Select a file to read its diff. Comment on a line to add a thread to the review.
 3. Select **Run checks** for diff and language checks, or **Run tests** to include tests. Select **AI review** to ask a model to review the diff.
 

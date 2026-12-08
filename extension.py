@@ -74,12 +74,17 @@ def after_step(call):
         return
     root = _session_root()
     args = call.get("args")
+    result = call.get("result", {})
+    # A failed block may have stopped before its declared writes.
+    writes = block_wrote(
+        args if result is not None and not result.get("error") else [], root
+    )
     RECORDER.record(
         key,
         root,
         "block",
         block_label(args),
-        block_wrote(args),
+        writes,
         started_at=call.get("started_at"),
         ended_at=call.get("ended_at"),
         turn=call.get("turn"),

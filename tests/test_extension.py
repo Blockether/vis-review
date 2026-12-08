@@ -32,7 +32,6 @@ finally:
 def test_entry_binds_each_declared_callback():
     assert DOOR.ext.to_declaration() == CONTRACT
     assert sorted(BINDING.targets[cid] for cid in BINDING.callbacks) == [
-        "app_actions/reopen",
         "apps/review",
         "hooks/after_step",
     ]
@@ -183,8 +182,33 @@ def test_a_session_of_the_ai_review_records_nothing(door, monkeypatch):
 def test_a_subagent_does_not_open_a_review_app_that_it_saved_before(door, monkeypatch):
     monkeypatch.setattr(vis.Session, "current", lambda: Session("S", SUBAGENT))
     door.open_review({"session_id": "S", "key": "review"})
-    door.reopen({"session_id": "S", "key": "review"})
     assert door.opened == []
+
+
+def test_the_app_opens_the_journal_of_its_root_parameter(door, monkeypatch, tmp_path):
+    monkeypatch.setattr(vis.Session, "current", lambda: Session("L", LEADER))
+    other = tmp_path / "other"
+    other.mkdir()
+    door.open_review({"session_id": "L", "key": "review", "workspace_root": str(other)})
+    assert door.opened == ["L"]
+    assert door.RECORDER.journal("L", other).entries
+
+
+def test_a_reload_binds_the_declared_open_callback(monkeypatch):
+    # User report: each hook failed with "on_reload must bind the app's declared open callback".
+    seen = {}
+    monkeypatch.setattr(
+        DOOR,
+        "extension_opener",
+        lambda d, e, on_reload: seen.setdefault("hook", on_reload),
+    )
+    DOOR._opener({}, None)
+    assert (
+        seen["hook"]
+        is BINDING.callbacks[
+            next(c for c in BINDING.callbacks if BINDING.targets[c] == "apps/review")
+        ]
+    )
 
 
 def test_auto_open_leaves_a_newer_edit_for_the_next_hook(door, monkeypatch):

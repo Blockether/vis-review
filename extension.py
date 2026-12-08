@@ -10,7 +10,6 @@ The sessions of the AI review record nothing.
 The logic lives in `vis_review`; the SDK program `python -m vis_review` uses it too.
 """
 
-import hashlib
 import threading
 
 from blockether import vis
@@ -29,7 +28,7 @@ ext = vis.Extension()
 
 
 RECORDER = Recorder()
-# A block hook and `reopen` can ask for the app of one journal at the same time.
+# A block hook and a reload can ask for the app of one journal at the same time.
 _MAKING = threading.Lock()
 # The journal key of each session; None for a session that records nothing.
 _KEYS: dict[str, str | None] = {}
@@ -99,11 +98,6 @@ def _ask(request, model):
     return answers.ask(vis.Session.create(is_child=True).run, request, model)
 
 
-def _key(journal):
-    """The app key of a journal: one review app for each root of a session."""
-    return "review-" + hashlib.sha256(journal.root.encode()).hexdigest()[:8]
-
-
 def _app(session_id, journal):
     """The review app of a session and a journal, made once and not yet open."""
     with _MAKING:
@@ -115,27 +109,18 @@ def _app(session_id, journal):
                 call=_call,
                 ask=_ask,
                 is_session_scoped=True,
-                key=_key(journal),
+                key="review",
             )
             RECORDER.keep(session_id, app)
         return app
 
 
 def _opener(declaration, on_event):
-    """Open the app with the hook that connects it again after a reload."""
-    return extension_opener(declaration, on_event, on_reload=reopen)
+    """Open the app with the hook that connects it again after a reload.
 
-
-@ext.app_action("reopen")
-def reopen(app):
-    """The `on_reload` hook: connect the review app of a session again."""
-    session_id = str(app.get("session_id") or "")
-    if not session_id or _journal_key(session_id) != session_id:
-        return
-    journal = RECORDER.journal(session_id, vis.context.workspace_root())
-    # Another root of this session has another key, and its own app.
-    if app.get("key") == _key(journal):
-        _app(session_id, journal).open()
+    Vis binds `on_reload` only to the declared open callback of the app key.
+    """
+    return extension_opener(declaration, on_event, on_reload=open_review)
 
 
 @ext.app(key="review")
@@ -146,5 +131,8 @@ def open_review(app):
     """
     session_id = str(app.get("session_id") or "")
     if session_id and _journal_key(session_id) == session_id:
-        journal = RECORDER.journal(session_id, vis.context.workspace_root())
+        # One app for each session. The root is a parameter of the app: a
+        # reload gives the root that the app showed.
+        root = app.get("workspace_root") or vis.context.workspace_root()
+        journal = RECORDER.journal(session_id, root)
         _app(session_id, journal).open()

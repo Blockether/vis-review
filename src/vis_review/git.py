@@ -108,6 +108,15 @@ def _changes(root: str) -> tuple[process.ToolRun, dict[str, str], set[str]]:
     return done, attrs, paths
 
 
+def fetch(journal: Journal) -> Result:
+    """Fetch the remotes, so ahead and behind count what the remote has now."""
+    root = journal.root
+    if _read(root, "remote") is None:
+        return Result(True, "No remote to fetch")
+    done = _git(root, "fetch", "--quiet", "--no-write-fetch-head")
+    return Result(done.is_ok, "Fetched" if done.is_ok else "Could not fetch", _output(done))
+
+
 def _own_dirty(journal: Journal, changed: set[str]) -> list[str]:
     if not changed:
         return []

@@ -1036,6 +1036,9 @@ class ReviewApp:
             self._suggest_commit()
             return
         if kind == "activate" and node == "refresh":
+            fetched = git.fetch(self.journal)
+            if not fetched.ok:
+                self.log(fetched.message, "warn", fetched.output[:300] or None)
             self.journal.checkpoint("manual", "Refresh")
             with self._lock:
                 self._git_stamp = None

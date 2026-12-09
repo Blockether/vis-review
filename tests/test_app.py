@@ -1068,3 +1068,34 @@ def test_refresh_checks_the_base_before_taking_the_app_lock(
     finally:
         finish.set()
         worker.join(5)
+
+
+def _git_label(recorder):
+    def find(nodes):
+        for node in nodes:
+            if node.get("id") == "git-actions":
+                return node["label"]
+            found = find(node.get("children") or [])
+            if found:
+                return found
+        return None
+
+    return find(json.loads(recorder.view.view_json())["nodes"]) or ""
+
+
+# User report: Refresh left the Git counts as they were after another clone pushed.
+def test_refresh_fetches_so_the_git_counts_follow_the_remote(tmp_path, recorder):
+    root, _, _ = setup(tmp_path, recorder)
+    git = repository(root)
+    remote = tmp_path / "remote.git"
+    git("init", "-q", "--bare", "-b", "main", str(remote))
+    git("remote", "add", "origin", str(remote))
+    git("push", "-qu", "origin", "main")
+    other = tmp_path / "other"
+    git("clone", "-q", str(remote), str(other))
+    (other / "c.py").write_text("c = 1\n")
+    git("-C", str(other), "add", "c.py")
+    git("-C", str(other), "commit", "-qm", "theirs")
+    git("-C", str(other), "push", "-q", "origin", "main")
+    recorder.send("activate", "refresh")
+    assert wait_for(lambda: "↓1" in _git_label(recorder)), _git_label(recorder)

@@ -40,9 +40,8 @@ def test_entry_binds_each_declared_callback():
 def test_a_jailed_worker_can_read_and_restore_the_workspace():
     # With the Vis jail on, a package without this grant saw no files, so
     # the journal recorded no change.
-    assert {"path": "${workspace}", "mode": "read_write"}.items() <= CONTRACT["grants"][
-        0
-    ].items()
+    row = CONTRACT["permissions"]["files"][0]
+    assert {"path": "${workspace}", "mode": "read_write"}.items() <= row.items()
 
 
 def test_contract_matches_extension_schema():
